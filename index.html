@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ScriptFlows Clone</title>
+  <title>ScriptFlows App</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
@@ -42,7 +42,7 @@
     </div>
   </div>
 
-  <!-- 「新しい教材をつくる」モーダル -->
+  <!-- 新しい教材をつくる モーダル -->
   <div id="create-modal" class="hidden fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
     <div class="card p-5 max-w-md w-full rounded-b-none sm:rounded-2xl max-h-[90vh] overflow-y-auto space-y-4">
       <div class="flex justify-between items-center border-b pb-3">
@@ -79,10 +79,10 @@
   </div>
 
   <main class="max-w-md mx-auto p-4 space-y-5" id="app-content">
-    <!-- コンテンツ動的描画 -->
+    <!-- コンテンツ動的描画領域 -->
   </main>
 
-  <!-- ナビゲーション -->
+  <!-- ボトムナビゲーション -->
   <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 backdrop-blur-md border-t border-stone-200 flex justify-around py-2.5 z-40">
     <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center gap-1 text-xs">
       <i data-lucide="home" class="w-5 h-5"></i><span>ホーム</span>
@@ -128,10 +128,10 @@
       ]
     };
 
-    let state = JSON.parse(localStorage.getItem("scriptflows_full_db")) || defaultData;
+    let state = JSON.parse(localStorage.getItem("scriptflows_master_db")) || defaultData;
 
     function saveState() {
-      localStorage.setItem("scriptflows_full_db", JSON.stringify(state));
+      localStorage.setItem("scriptflows_master_db", JSON.stringify(state));
       render();
     }
 
@@ -162,9 +162,10 @@
 
     function speakText(text) {
       if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'en-US';
-        speechSynthesis.speak(u);
+        window.speechSynthesis.speak(u);
       }
     }
 
@@ -209,7 +210,7 @@
       }
     }
 
-    // メイン描画関数
+    // レンダリング統合処理
     function render() {
       ["home", "vocab", "quiz", "analytics"].forEach(t => {
         const el = document.getElementById(`nav-${t}`);
@@ -231,7 +232,7 @@
       lucide.createIcons();
     }
 
-    // 教材リーダー画面
+    // 教材リーダー表示
     function renderMaterialReader(el) {
       const m = state.materials.find(x => x.id === state.activeMaterialId);
       if (!m) return;
@@ -242,7 +243,7 @@
           <h1 class="font-bold text-base truncate">${m.title}</h1>
         </div>
 
-        <!-- タブ切替 -->
+        <!-- リーダー内タブナビゲーション -->
         <div class="flex bg-stone-200/70 p-1 rounded-2xl text-xs font-bold text-stone-600">
           <button onclick="setReaderTab('read')" class="flex-1 py-2 rounded-xl flex justify-center items-center gap-1 ${state.readerTab === 'read' ? 'bg-black text-white' : ''}"><i data-lucide="book-open" class="w-3.5 h-3.5"></i>読む</button>
           <button onclick="setReaderTab('vocab')" class="flex-1 py-2 rounded-xl flex justify-center items-center gap-1 ${state.readerTab === 'vocab' ? 'bg-black text-white' : ''}"><i data-lucide="list" class="w-3.5 h-3.5"></i>単語</button>
@@ -383,11 +384,21 @@
             <div class="font-bold text-sm">未習得語の傾向</div>
             <p class="text-xs text-stone-500">弱点単語がここに解析表示されます。</p>
           </div>
+
+          <div class="card p-4 space-y-2">
+            <div class="font-bold text-sm">{ } 文法・文構造の弱点</div>
+            <p class="text-xs text-stone-500">構文でつまずくパターンを解析します。</p>
+          </div>
+
+          <div class="card p-4 space-y-2">
+            <div class="font-bold text-sm">聞き取りの弱点</div>
+            <p class="text-xs text-stone-500">聞き取り苦手箇所の原因（リエゾンなど）を解析します。</p>
+          </div>
         </div>
       `;
     }
 
-    // 本棚（ホーム）
+    // 本棚（ホーム画面）
     function renderHome(el) {
       el.innerHTML = `
         <div class="flex justify-between items-center">
@@ -415,6 +426,7 @@
     function renderQuiz(el) { el.innerHTML = `<h1 class="text-2xl font-bold mb-3">問題集</h1><div class="card p-4 text-xs text-stone-500">AIが生成した問題に挑戦できます。</div>`; }
     function renderAnalytics(el) { el.innerHTML = `<h1 class="text-2xl font-bold mb-3">総合分析</h1><div class="card p-4 text-xs text-stone-500">全体の学習履歴と成長グラフが表示されます。</div>`; }
 
+    // 初期起動
     render();
   </script>
 </body>

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScriptFlows Clone</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { background-color: #f7f4ee; color: #2c2926; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .card { background: #ffffff; border-radius: 1.25rem; border: 1px solid #eae5d9; box-shadow: 0 4px 12px rgba(0,0,0,0.03); }
+    .btn-orange { background-color: #c84b26; color: white; border-radius: 9999px; font-weight: 600; }
+    .btn-orange:hover { background-color: #a83d1e; }
+    .nav-active { color: #2c2926; font-weight: 700; }
+    .nav-inactive { color: #a09a8e; }
+  </style>
+</head>
+<body class="pb-24">
+
+  <!-- ヘッダー / API Key 設定 -->
+  <header class="max-w-md mx-auto p-4 flex justify-between items-center border-b border-stone-200">
+    <div class="flex items-center gap-2">
+      <span class="text-xs font-semibold bg-orange-100 text-orange-800 px-2.5 py-1 rounded-full">ScriptFlows</span>
+    </div>
+    <button onclick="toggleApiKeyModal()" class="text-xs text-stone-600 bg-stone-200 px-3 py-1.5 rounded-full flex items-center gap-1">
+      <i data-lucide="key" class="w-3.5 h-3.5"></i> API Key
+    </button>
+  </header>
+
+  <!-- API Key モーダル -->
+  <div id="api-key-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="card p-5 max-w-sm w-full">
+      <h3 class="font-bold text-lg mb-2">OpenAI API Key の設定</h3>
+      <p class="text-xs text-stone-500 mb-4">問題自動生成や単語タグ付け機能に使用します。キーはブラウザ（LocalStorage）にのみ保存されます。</p>
+      <input type="password" id="api-key-input" placeholder="sk-..." class="w-full p-2.5 border rounded-xl mb-4 text-sm bg-stone-50">
+      <div class="flex justify-end gap-2">
+        <button onclick="toggleApiKeyModal()" class="px-4 py-2 text-xs text-stone-500">キャンセル</button>
+        <button onclick="saveApiKey()" class="px-4 py-2 text-xs btn-orange">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-md mx-auto p-4 space-y-5" id="app-content">
+    <!-- 各タブの内容が JavaScript でレンダリングされます -->
+  </main>
+
+  <!-- ボトムナビゲーション -->
+  <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white/90 backdrop-blur-md border-t border-stone-200 flex justify-around py-2.5 z-40">
+    <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center gap-1 text-xs">
+      <i data-lucide="home" class="w-5 h-5"></i><span>ホーム</span>
+    </button>
+    <button onclick="switchTab('vocab')" id="nav-vocab" class="flex flex-col items-center gap-1 text-xs">
+      <i data-lucide="book-open" class="w-5 h-5"></i><span>単語帳</span>
+    </button>
+    <button onclick="switchTab('quiz')" id="nav-quiz" class="flex flex-col items-center gap-1 text-xs">
+      <i data-lucide="clipboard-list" class="w-5 h-5"></i><span>問題集</span>
+    </button>
+    <button onclick="switchTab('analytics')" id="nav-analytics" class="flex flex-col items-center gap-1 text-xs">
+      <i data-lucide="bar-chart-2" class="w-5 h-5"></i><span>分析</span>
+    </button>
+  </nav>
+
+  <script>
+    // --- 初期データ構造 ---
+    const defaultData = {
+      apiKey: "",
+      currentTab: "home",
+      materials: [
+        { id: "1", title: "Genetic Mutation and Sleep Efficiency", sub: "遺伝子変異と睡眠効率", category: "遺伝学 / 睡眠科学", text: "Genetic Mutation and Sleep Efficiency...", readProgress: 0, readTotal: 4, vocabProgress: 0, vocabTotal: 32 },
+        { id: "2", title: "Finding Her Voice", sub: "自分の声を見つけるまで", category: "高校生活・成長物語", text: "Finding Her Voice...", readProgress: 0, readTotal: 7, vocabProgress: 0, vocabTotal: 30 }
+      ],
+      vocabs: [
+        { id: "v1", word: "mutation", meaning: "変異", tag: "TOEFL" },
+        { id: "v2", word: "efficiency", meaning: "効率", tag: "TOEIC" }
+      ],
+      weakPoints: { listening: 12, vocab: 11, grammar: 11, cleared: 0, total: 33 },
+      chapters: [
+        { id: "c1", title: "Finding Her Voice", subtitle: "積み重ねた練習", listening: 2, vocab: 3, grammar: 3, read: "0/7" },
+        { id: "c2", title: "Finding Her Voice", subtitle: "大会当日", listening: 3, vocab: 2, grammar: 3, read: "0/7" },
+        { id: "c3", title: "Finding Her Voice", subtitle: "苦手だった発表", listening: 3, vocab: 3, grammar: 2, read: "0/6" }
+      ],
+      aiAdvice: {
+        listening: "音が消える・つながる語の取りこぼしが続いています。リエゾンを意識した音読で耳が慣れます。",
+        vocab: "専門語の初出で意味推測が止まりがち。語源と例文で核イメージを固定すると定着します。",
+        grammar: "関係詞や分詞構文で主語を見失いがち。区切り読みで構造を体に入れましょう。"
+      },
+      currentSubTab: "listening"
+    };
+
+    // LocalStorage 同期
+    let state = JSON.parse(localStorage.getItem("scriptflows_db")) || defaultData;
+    function saveState() {
+      localStorage.setItem("scriptflows_db", JSON.stringify(state));
+      render();
+    }
+
+    // タブ切り替え
+    function switchTab(tabName) {
+      state.currentTab = tabName;
+      saveState();
+    }
+
+    // API Key 設定
+    function toggleApiKeyModal() {
+      const modal = document.getElementById("api-key-modal");
+      modal.classList.toggle("hidden");
+      if (!modal.classList.contains("hidden")) {
+        document.getElementById("api-key-input").value = state.apiKey || "";
+      }
+    }
+    function saveApiKey() {
+      state.apiKey = document.getElementById("api-key-input").value.trim();
+      toggleApiKeyModal();
+      saveState();
+    }
+
+    // --- AI API 呼出関数 (OpenAI GPT-4o-mini) ---
+    async function callAI(prompt) {
+      if (!state.apiKey) {
+        alert("右上の 'API Key' ボタンから OpenAI API Key を設定してください。");
+        return null;
+      }
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${state.apiKey}` },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0.7
+          })
+        });
+        const data = await res.json();
+        return data.choices[0].message.content;
+      } catch (e) {
+        alert("API呼び出しに失敗しました: " + e.message);
+        return null;
+      }
+    }
+
+    // --- 各タブの表示レンダリング ---
+    function render() {
+      // ナビゲーションのハイライト設定
+      ["home", "vocab", "quiz", "analytics"].forEach(t => {
+        const el = document.getElementById(`nav-${t}`);
+        if (t === state.currentTab) {
+          el.className = "flex flex-col items-center gap-1 text-xs nav-active";
+        } else {
+          el.className = "flex flex-col items-center gap-1 text-xs nav-inactive";
+        }
+      });
+
+      const container = document.getElementById("app-content");
+      container.innerHTML = "";
+
+      if (state.currentTab === "home") renderHome(container);
+      else if (state.currentTab === "vocab") renderVocab(container);
+      else if (state.currentTab === "quiz") renderQuiz(container);
+      else if (state.currentTab === "analytics") renderAnalytics(container);
+
+      lucide.createIcons();
+    }
+
+    // 1. ホーム画面
+    function renderHome(el) {
+      el.innerHTML = `
+        <div class="space-y-1">
+          <p class="text-xs font-bold text-amber-800">8月22日(土)</p>
+          <h1 class="text-2xl font-bold">おかえりなさい</h1>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="card p-3.5"><div class="text-xs text-stone-500">🔥 連続記録</div><div class="text-2xl font-extrabold mt-1">0 <span class="text-xs font-normal">日</span></div></div>
+          <div class="card p-3.5"><div class="text-xs text-stone-500">📚 教材</div><div class="text-2xl font-extrabold mt-1">${state.materials.length} <span class="text-xs font-normal">冊</span></div></div>
+          <div class="card p-3.5"><div class="text-xs text-stone-500">✓ 習得した単語</div><div class="text-2xl font-extrabold mt-1">0</div></div>
+          <div class="card p-3.5"><div class="text-xs text-stone-500">↺ 累計音読</div><div class="text-2xl font-extrabold mt-1">0 <span class="text-xs font-normal">回</span></div></div>
+        </div>
+
+        <div class="flex justify-between items-center pt-2">
+          <h2 class="font-bold text-lg">本棚 <span class="text-xs font-normal text-stone-500">蔵書 ${state.materials.length}冊</span></h2>
+          <button onclick="addMaterialPrompt()" class="btn-orange px-3.5 py-1.5 text-xs flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> 新しい教材</button>
+        </div>
+
+        <div class="space-y-3">
+          ${state.materials.map(m => `
+            <div class="card p-4 space-y-2">
+              <div class="text-xs font-semibold text-stone-500">${m.category}</div>
+              <div class="font-bold text-base leading-snug">${m.title}</div>
+              <div class="text-xs text-stone-600">${m.sub}</div>
+              <div class="pt-2 flex gap-4 text-xs font-medium text-stone-600">
+                <span>音読 ${m.readProgress}/${m.readTotal}</span>
+                <span>語彙 ${m.vocabProgress}/${m.vocabTotal}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function addMaterialPrompt() {
+      const title = prompt("教材の英文タイトルを入力してください:");
+      if (!title) return;
+      const sub = prompt("日本語訳を入力してください:") || "";
+      state.materials.push({
+        id: Date.now().toString(),
+        title, sub, category: "カスタム教材",
+        text: title, readProgress: 0, readTotal: 5, vocabProgress: 0, vocabTotal: 20
+      });
+      saveState();
+    }
+
+    // 2. 単語帳画面
+    function renderVocab(el) {
+      el.innerHTML = `
+        <div class="flex justify-between items-center">
+          <h1 class="text-2xl font-bold">単語帳</h1>
+          <button onclick="aiTagVocab()" class="btn-orange px-3 py-1.5 text-xs flex items-center gap-1">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AIで試験タグ付与
+          </button>
+        </div>
+        <p class="text-xs text-stone-500">全教材の単語をまたいで、自分専用の一冊に。AIがTOEFL / TOEIC / 英検等に分類します。</p>
+
+        <div class="card p-4 space-y-3">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm">あなたの単語帳</span>
+            <span class="text-xs text-stone-500">${state.vocabs.length} 語</span>
+          </div>
+          <div class="space-y-2">
+            ${state.vocabs.map(v => `
+              <div class="flex justify-between items-center p-2.5 bg-stone-50 rounded-xl text-xs">
+                <div>
+                  <span class="font-bold text-sm">${v.word}</span>
+                  <span class="text-stone-500 ml-2">${v.meaning}</span>
+                </div>
+                <span class="bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full">${v.tag || '未分類'}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    async function aiTagVocab() {
+      const words = state.vocabs.map(v => v.word).join(", ");
+      const prompt = `以下の英単語それぞれに対し、最適な試験タグ(TOEFL, TOEIC, 英検, 大学受験)を判定し、JSON形式で返してください。フォーマット: {"mutation": "TOEFL", "efficiency": "TOEIC"}\n単語: ${words}`;
+      alert("AIタグ付けを実行中...");
+      const res = await callAI(prompt);
+      if (res) {
+        try {
+          const tags = JSON.parse(res.replace(/```json|```/g, ""));
+          state.vocabs.forEach(v => { if (tags[v.word]) v.tag = tags[v.word]; });
+          saveState();
+          alert("AIタグ付けが完了しました！");
+        } catch(e) { alert("JSON解析エラー: " + res); }
+      }
+    }
+
+    // 3. 問題集画面
+    function renderQuiz(el) {
+      el.innerHTML = `
+        <h1 class="text-2xl font-bold">問題集</h1>
+        <p class="text-xs text-stone-500">各教材のスクリプトと弱点から、試験形式の問題をAIが生成します。</p>
+
+        <div class="space-y-3">
+          ${state.materials.map(m => `
+            <div class="card p-4 space-y-3">
+              <div class="text-xs font-semibold text-stone-500">${m.category}</div>
+              <div class="font-bold text-base">${m.title}</div>
+              <button onclick="generateAIQuiz('${m.title}')" class="btn-orange w-full py-2 text-xs flex items-center justify-center gap-1">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 問題を生成
+              </button>
+            </div>
+          `).join('')}
+        </div>
+        <div id="quiz-output" class="pt-2"></div>
+      `;
+    }
+
+    async function generateAIQuiz(title) {
+      const out = document.getElementById("quiz-output");
+      out.innerHTML = `<div class="card p-4 text-xs text-stone-500 flex items-center gap-2"><i data-lucide="loader-2" class="animate-spin w-4 h-4"></i> AIが問題と解説を生成中...</div>`;
+      lucide.createIcons();
+      const prompt = `教材「${title}」に関する英語長文の読解問題（選択肢4つ）と正解・根拠付き解説を1問作成してください。`;
+      const res = await callAI(prompt);
+      if (res) {
+        out.innerHTML = `<div class="card p-4 text-xs whitespace-pre-wrap leading-relaxed"><h3 class="font-bold text-sm mb-2 text-orange-900">生成された問題・解説</h3>${res}</div>`;
+      }
+    }
+
+    // 4. 分析画面
+    function renderAnalytics(el) {
+      const sub = state.currentSubTab;
+      el.innerHTML = `
+        <h1 class="text-2xl font-bold">総合分析</h1>
+        <p class="text-xs text-stone-500">マークした弱点を全教材から束ね、音読で一つずつ潰していきます。</p>
+
+        <div class="card p-4 space-y-3">
+          <div class="font-bold text-sm">弱点を音読で潰した割合</div>
+          <div class="text-2xl font-extrabold">${state.weakPoints.cleared} <span class="text-xs font-normal text-stone-500">/ ${state.weakPoints.total}箇所 (0%)</span></div>
+          <div class="space-y-1.5 text-xs">
+            <div class="flex justify-between"><span>🟨 聞き取り</span><span>11箇所中 0 (0%)</span></div>
+            <div class="flex justify-between"><span>🟥 語彙</span><span>11箇所中 0 (0%)</span></div>
+            <div class="flex justify-between"><span>🟦 文法</span><span>11箇所中 0 (0%)</span></div>
+          </div>
+        </div>
+
+        <div class="pt-2 space-y-3">
+          <div class="font-bold text-sm">弱点をAIで深掘り</div>
+          <div class="flex gap-2">
+            <button onclick="setSubTab('listening')" class="flex-1 py-1.5 text-xs rounded-xl font-bold border ${sub === 'listening' ? 'bg-amber-500 text-white border-amber-500' : 'bg-stone-100 text-stone-600'}}">聞き取り 12</button>
+            <button onclick="setSubTab('vocab')" class="flex-1 py-1.5 text-xs rounded-xl font-bold border ${sub === 'vocab' ? 'bg-red-500 text-white border-red-500' : 'bg-stone-100 text-stone-600'}}">語彙 11</button>
+            <button onclick="setSubTab('grammar')" class="flex-1 py-1.5 text-xs rounded-xl font-bold border ${sub === 'grammar' ? 'bg-blue-600 text-white border-blue-600' : 'bg-stone-100 text-stone-600'}}">文法 11</button>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="font-bold text-sm flex items-center gap-1.5">
+              <i data-lucide="headphones" class="w-4 h-4 text-amber-600"></i>
+              ${sub === 'listening' ? '聞き取り' : sub === 'vocab' ? '語彙' : '文法'}の弱点
+            </div>
+            <p id="advice-text" class="text-xs text-stone-600 leading-relaxed">${state.aiAdvice[sub]}</p>
+            <button onclick="analyzeAllWithAI()" class="btn-orange w-full py-2 text-xs flex items-center justify-center gap-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 全教材を再分析 (AI)
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-bold text-sm">つづく攻略パート</span>
+            <span class="text-stone-500">弱点が多い順</span>
+          </div>
+          ${state.chapters.map(c => `
+            <div class="card p-3.5 flex justify-between items-center">
+              <div class="space-y-1">
+                <div class="font-bold text-sm">${c.title}</div>
+                <div class="text-xs text-stone-500">${c.subtitle}</div>
+                <div class="flex gap-2 text-[10px] text-stone-600">
+                  <span>🟨 聞${c.listening}</span><span>🟥 語${c.vocab}</span><span>🟦 文${c.grammar}</span>
+                </div>
+              </div>
+              <button onclick="alert('音読セッションを開始します')" class="border border-stone-300 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 hover:bg-stone-50">
+                音読 ➔
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function setSubTab(tab) {
+      state.currentSubTab = tab;
+      saveState();
+    }
+
+    async function analyzeAllWithAI() {
+      const sub = state.currentSubTab;
+      const adviceEl = document.getElementById("advice-text");
+      adviceEl.innerText = "AIが弱点をまとめ分析中...";
+      const prompt = `英語学習における「${sub}」の弱点傾向に対する具体的なアドバイスと勉強法を2文以内で簡潔に作成してください。`;
+      const res = await callAI(prompt);
+      if (res) {
+        state.aiAdvice[sub] = res;
+        saveState();
+      }
+    }
+
+    // 初回レンダリング実行
+    render();
+  </script>
+</body>
+</html>
